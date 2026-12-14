@@ -811,7 +811,7 @@ describe("blackjack bot", () => {
     expect(
       blackjackBot.summarize(values({ gamesPerSession: 1, martingale: true }))
     ).toBe(
-      "Play 1 set at 25 βytes, martingale up to 650. Each set keeps going until a win, or resets if doubling would go past 650?"
+      "Play 1 set at 25 βytes, martingale up to 3200. Each set keeps going until a win, or resets if doubling would go past 3200?"
     );
   });
 
@@ -833,5 +833,17 @@ describe("blackjack bot", () => {
     expect(formatCards(["1s", "10d", "11c", "12h", "13s", "XX"])).toBe(
       "A♠ 10♦ J♣ Q♥ K♠ ?"
     );
+  });
+});
+
+describe("martingale defaults", () => {
+  it("cap the default set at 3200: the last double from 25 under HF's 5000 maximum", () => {
+    const s = settings({ martingale: true });
+    expect(s.baseBet).toBe(25);
+    expect(s.maxBet).toBe(3200);
+    // 25, 50, 100, 200, 400, 800, 1600, 3200, then a reset
+    expect(lossesToReset(s, 25)).toBe(8);
+    expect(nextBet(s, 1600, -1600)).toBe(3200);
+    expect(nextBet(s, 3200, -3200)).toBe(25);
   });
 });

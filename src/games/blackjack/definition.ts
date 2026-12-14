@@ -72,7 +72,9 @@ export const blackjack: GameDefinition<BlackjackSettings> = {
         "The most a set bets on one hand. When doubling would go past it, the set resets to your bet.",
       detail:
         "After plain losses a set loses less than twice the cap before it resets. A doubled or split hand stakes twice its bet, so a lost one near the cap can cost up to twice the cap on its own.",
-      default: 650,
+      // From the 25 minimum, the doubling runs 25, 50 … 3200; the next (6400)
+      // is over HF's 5000 maximum. A full losing set costs 6375 βytes.
+      default: 3200,
       min: BLACKJACK_MIN_BET,
       max: BLACKJACK_MAX_BET,
       step: 1,
