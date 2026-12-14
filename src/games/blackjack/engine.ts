@@ -196,6 +196,10 @@ export function createBlackjackEngine(context: EngineContext): GameEngine {
         noSurrender =
           settings.martingale &&
           lossesToReset(settings, bet) <= NO_SURRENDER_WITHIN;
+        if (context.step) {
+          context.status?.(`Next hand: ${bet} βytes`);
+          await context.step(`Deal ${bet} βytes`, true);
+        }
         const response = await post("deal", { bet });
         state = response.data;
         balance = response.balance;
@@ -215,6 +219,7 @@ export function createBlackjackEngine(context: EngineContext): GameEngine {
             state[state.turn as "hand1" | "hand2"]?.hand_cards ?? []
           )} vs ${formatCard(state.dealer.hand_cards[0])} → ${action}`
         );
+        await context.step?.(actionLabel(action), false);
         const response = await post(action, {
           gameId: state.game_id,
           actionId: state.action_id,
@@ -264,6 +269,11 @@ export function createBlackjackEngine(context: EngineContext): GameEngine {
       return { ...result, continues };
     },
   };
+}
+
+/** An action as its click-per-action button shows it: "hit" → "Hit". */
+export function actionLabel(action: Action): string {
+  return action.charAt(0).toUpperCase() + action.slice(1);
 }
 
 /** Basic strategy for the hand in play, with what HF offers at this point. */

@@ -10,9 +10,10 @@ function hand(
   step: number,
   net: number,
   cap = 100,
-  run = "run1"
+  run = "run1",
+  base = 2
 ): HistoryEntry {
-  const bet = Math.min(2 * 2 ** (step - 1), cap);
+  const bet = Math.min(base * 2 ** (step - 1), cap);
   return toEntry(
     {
       outcome: net > 0 ? "WIN" : net < 0 ? "LOSE" : "TIE",
@@ -126,24 +127,27 @@ describe("MartingaleView", () => {
   const settings = () => ({
     ...defaultSettings().games.blackjack,
     martingale: true,
-    baseBet: 2,
-    maxBet: 16,
+    baseBet: 25,
+    maxBet: 200,
   });
 
   it("shows the set in progress with the next bet and the distance to the cap", () => {
     const view = new MartingaleView();
     const start = clock;
-    view.render(newestFirst(hand("e", 1, -2), hand("e", 2, -4)), {
-      sessionStartedAt: start,
-      gameSettings: settings(),
-    });
+    view.render(
+      newestFirst(
+        hand("e", 1, -25, 200, "run1", 25),
+        hand("e", 2, -50, 200, "run1", 25)
+      ),
+      { sessionStartedAt: start, gameSettings: settings() }
+    );
     const text = view.element.textContent!;
     expect(text).toContain(
-      "Set in progress: step 3 next, -6 βytes so far over 2 hands. Next bet 8"
+      "Set in progress: step 3 next, -75 βytes so far over 2 hands. Next bet 100"
     );
-    // Lose 8 (down 14, needs 16: allowed), lose 16 (would need 32): reset
+    // Lose 100 (down 175, needs 200: allowed), lose 200 (would need 400): reset
     expect(text).toContain(
-      "cap 16: the set resets after 2 more losses in a row"
+      "cap 200: the set resets after 2 more losses in a row"
     );
     expect(text).toContain("In progress");
   });
@@ -163,7 +167,7 @@ describe("MartingaleView", () => {
       }
     );
     const text = view.element.textContent!;
-    expect(text).toContain("Start the bot to begin a set at 2 βytes.");
+    expect(text).toContain("Start the bot to begin a set at 25 βytes.");
     expect(text).toContain("Last run (started");
     expect(text).toContain(
       "3 hands): 2 sets: 1 recovered (50% of finished), 1 abandoned"

@@ -39,17 +39,33 @@ import {
   showOnPage,
   syncPage,
 } from "./pageBridge";
-import { describeLimits, describeStop, RunLimits, Runner } from "./Runner";
+import {
+  describeLimits,
+  describeStop,
+  RunLimits,
+  Runner,
+  StepCancelled,
+} from "./Runner";
 import { STORAGE_KEYS } from "./storage";
 import { BESIDE_CSS, mountBeside } from "./ui/beside";
 import { BotPanel } from "./ui/BotPanel";
 import { collapseToggle } from "./ui/collapse";
+import {
+  autoPlays,
+  DEFAULT_UNLOCKS,
+  playValues,
+  Unlocks,
+  visibleSettings,
+  watchUnlocks,
+} from "../unlocks";
 
 export interface GameControllerOptions {
   game: GameDefinition;
   bot: GameBot | undefined;
   settings: HfgsSettings;
   page: PageState;
+  /** Hidden unlocks (see src/unlocks.ts); all off when not given. */
+  unlocks?: Unlocks;
   /** Injectable for tests. */
   client?: HfClient;
   /** Draws a bot response on HF's page; injectable for tests. */
@@ -95,6 +111,13 @@ export class GameController {
   private stopWatching: (() => void) | null = null;
   private stopManual: (() => void) | null = null;
   private stopMuteButton: (() => void) | null = null;
+  private stopWatchingUnlocks: (() => void) | null = null;
+  private unlocks: Unlocks;
+  /** Click-per-action mode: the request waiting for its click. */
+  private pendingStep: {
+    startsRound: boolean;
+    cancel: () => void;
+  } | null = null;
   private readonly assistant: GameAssistant | null = null;
   private setAssistantVisible: ((visible: boolean) => void) | null = null;
   private readonly historyView: HistoryView | null = null;
@@ -122,11 +145,12 @@ export class GameController {
 
   constructor(private readonly options: GameControllerOptions) {
     this.settings = options.settings;
+    this.unlocks = options.unlocks ?? DEFAULT_UNLOCKS;
     this.client =
       options.client ??
       new HfClient({
         postKey: options.page.postKey,
-        minIntervalMs: botOf(this.gameSettings).actionDelayMs,
+        minIntervalMs: botOf(this.playSettings).actionDelayMs,
       });
     this.panel = new BotPanel({
       gameName: options.game.name,
@@ -135,11 +159,12 @@ export class GameController {
       describeResult: options.game.describeResult,
       onStart: () =>
         this.start().catch((error) => Logger.error("Start failed", error)),
-      onStop: () => this.runner?.stop(),
+      onStop: () => this.stop(),
       onOpenSettings:
         options.openSettings ??
         (() => chrome.runtime.sendMessage({ type: "hfgs:open-options" })),
     });
+    this.updateStartLabel();
     if (options.bot?.createHistoryView) {
       this.historyView = options.bot.createHistoryView();
       if (this.historyView.css)
@@ -180,7 +205,7 @@ export class GameController {
     const { game } = this.options;
     this.gameForm = settingsForm(
       `hfgs-${game.id}`,
-      game.settings,
+      visibleSettings(game, this.unlocks),
       this.gameSettings,
       (change) =>
         this.persist({
@@ -288,7 +313,7 @@ export class GameController {
     this.renderHistoryView();
     if (botOf(this.gameSettings).muteSounds !== this.mutedSent)
       this.applyMuted();
-    this.client.minIntervalMs = botOf(this.gameSettings).actionDelayMs;
+    this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
     this.setAssistantVisible?.(this.gameSettings.showAssistant !== false);
     this.updateLimitsNote();
     try {
@@ -306,6 +331,23 @@ export class GameController {
 
   private get gameSettings(): SettingValues {
     return this.settings.games[this.options.game.id];
+  }
+
+  /** "Start bot" when the bot plays on its own, "Start Assisted Game" when each request waits for a click. */
+  private updateStartLabel(): void {
+    this.panel.setStartLabel(
+      autoPlays(this.options.game, this.unlocks)
+        ? "Start bot"
+        : "Start Assisted Game"
+    );
+  }
+
+  /**
+   * The settings the bot plays with: in click-per-action mode Confirm start is
+   * off and Action delay is HF's minimum (both hidden then).
+   */
+  private get playSettings(): SettingValues {
+    return playValues(this.options.game, this.gameSettings, this.unlocks);
   }
 
   /** Load history into the panel and follow settings and history changes. */
@@ -327,13 +369,19 @@ export class GameController {
     });
     this.stopWatching = watchSettings((settings) => {
       this.settings = settings;
-      this.client.minIntervalMs = botOf(this.gameSettings).actionDelayMs;
+      this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
       this.setAssistantVisible?.(this.gameSettings.showAssistant !== false);
       this.renderHistoryView();
       if (botOf(this.gameSettings).muteSounds !== this.mutedSent)
         this.applyMuted();
       this.gameForm?.setValues(this.gameSettings);
       this.updateLimitsNote();
+    });
+    // Applies from the next run
+    this.stopWatchingUnlocks = watchUnlocks((unlocks) => {
+      this.unlocks = unlocks;
+      this.updateStartLabel();
+      this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
     });
     chrome.storage.onChanged.addListener(this.onStorageChanged);
   }
@@ -342,6 +390,7 @@ export class GameController {
     this.stopWatching?.();
     this.stopManual?.();
     this.stopMuteButton?.();
+    this.stopWatchingUnlocks?.();
     chrome.storage.onChanged.removeListener(this.onStorageChanged);
   }
 
@@ -391,6 +440,39 @@ export class GameController {
     this.renderHistoryView();
   }
 
+  /**
+   * Stop after the current round. In click-per-action mode a round that's
+   * waiting for its first click hasn't started, so it stops right away; one
+   * that has stops once its hand is finished.
+   */
+  stop(): void {
+    this.runner?.stop();
+    if (this.pendingStep?.startsRound) this.pendingStep.cancel();
+    else if (this.pendingStep)
+      this.panel.setStatus("Finish this hand; the bot stops after it.");
+  }
+
+  /** Click-per-action mode: wait for the user to click the bot's next request. */
+  private step(label: string, startsRound: boolean): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const done = () => {
+        this.pendingStep = null;
+        this.panel.hideStep();
+      };
+      this.pendingStep = {
+        startsRound,
+        cancel: () => {
+          done();
+          reject(new StepCancelled());
+        },
+      };
+      this.panel.showStep(label, () => {
+        done();
+        resolve();
+      });
+    });
+  }
+
   /** Confirm if the settings say so, then run a session until it stops. */
   async start(): Promise<void> {
     const { bot, game } = this.options;
@@ -402,15 +484,21 @@ export class GameController {
       );
       return;
     }
-    if (botOf(this.gameSettings).confirmStart) {
+    if (botOf(this.playSettings).confirmStart) {
       const ok = await this.panel.confirm(bot.summarize(this.gameSettings));
       if (!ok) return;
     }
 
+    // Click-per-action mode always uses HF's minimum gap
+    this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
     const engine = bot.createEngine({
       client: this.client,
       page: this.options.page,
-      gameSettings: () => this.gameSettings,
+      gameSettings: () => this.playSettings,
+      // Without the auto-play unlock, each request waits for a click
+      step: autoPlays(game, this.unlocks)
+        ? undefined
+        : (label, startsRound) => this.step(label, startsRound),
       status: (message) => this.panel.setStatus(message),
       observe: (action, response) => this.observe(action, response, "bot"),
       display: () => {

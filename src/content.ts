@@ -6,6 +6,7 @@ import { BotPanel } from "./core/ui/BotPanel";
 import { BOTS } from "./games/bots";
 import { gameForUrl } from "./games/registry";
 import { loadSettings } from "./settings";
+import { loadUnlocks } from "./unlocks";
 
 /**
  * Runs on the game pages in manifest.json and mounts the HFGS panel under the
@@ -27,7 +28,11 @@ async function main(): Promise<void> {
   }
 
   await migrateStorage();
-  const [settings, page] = await Promise.all([loadSettings(), readPageState()]);
+  const [settings, unlocks, page] = await Promise.all([
+    loadSettings(),
+    loadUnlocks(),
+    readPageState(),
+  ]);
   Logger.debug(`${game.name} page`, {
     hasPostKey: Boolean(page.postKey),
     windowId: page.windowId,
@@ -38,6 +43,7 @@ async function main(): Promise<void> {
     game,
     bot: BOTS[game.id],
     settings,
+    unlocks,
     page,
   });
   BotPanel.injectStyles();

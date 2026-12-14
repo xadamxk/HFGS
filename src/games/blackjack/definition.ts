@@ -12,9 +12,9 @@ export interface BlackjackSettings extends BotSettings {
   showAssistant: boolean;
 }
 
-/** HF's table limits (#balanceCounterMin / #balanceCounterMax), checked 2026-11-05. */
-export const BLACKJACK_MIN_BET = 2;
-export const BLACKJACK_MAX_BET = 1000;
+/** HF's table limits (#balanceCounterMin / #balanceCounterMax), raised to 25–5000 on 2026-12-13. */
+export const BLACKJACK_MIN_BET = 25;
+export const BLACKJACK_MAX_BET = 5000;
 
 export const blackjack: GameDefinition<BlackjackSettings> = {
   id: "blackjack",
@@ -25,6 +25,8 @@ export const blackjack: GameDefinition<BlackjackSettings> = {
   describeResult: describeBlackjack,
   // Between HF's "βytes Blackjack" header and "Risk your βytes…" row
   settingsInGameTable: true,
+  // Without the hidden unlock, each deal and action waits for a click
+  autoPlayUnlock: "blackjackBot",
   settings: [
     {
       type: "checkbox",
@@ -70,7 +72,9 @@ export const blackjack: GameDefinition<BlackjackSettings> = {
         "The most a set bets on one hand. When doubling would go past it, the set resets to your bet.",
       detail:
         "After plain losses a set loses less than twice the cap before it resets. A doubled or split hand stakes twice its bet, so a lost one near the cap can cost up to twice the cap on its own.",
-      default: 650,
+      // From the 25 minimum, the doubling runs 25, 50 … 3200; the next (6400)
+      // is over HF's 5000 maximum. A full losing set costs 6375 βytes.
+      default: 3200,
       min: BLACKJACK_MIN_BET,
       max: BLACKJACK_MAX_BET,
       step: 1,

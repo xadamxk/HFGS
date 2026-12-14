@@ -20,9 +20,11 @@ export const STORAGE_KEYS = {
   /** Whether a section of a game page is collapsed (settings, totals…). */
   collapsed: (gameId: string, section: string) =>
     `ui:collapsed:${gameId}:${section}`,
+  /** Hidden unlocks switched on from the settings page (see src/unlocks.ts). */
+  unlocks: "unlocks",
 } as const;
 
-export const STORAGE_SCHEMA_VERSION = 2;
+export const STORAGE_SCHEMA_VERSION = 3;
 
 type Migration = () => Promise<void>;
 
@@ -53,6 +55,12 @@ const MIGRATIONS: Record<number, Migration> = {
     const rest = { ...settings };
     delete rest.global;
     await setItem(STORAGE_KEYS.settings, { ...rest, games });
+  },
+  // v3 (2.1.0): blackjack auto-play went behind a hidden unlock. Everyone
+  // updating starts with it off, even if a test build had switched it on;
+  // it's switched back on from the settings page's Experimental card.
+  2: async () => {
+    await removeItem(STORAGE_KEYS.unlocks);
   },
 };
 

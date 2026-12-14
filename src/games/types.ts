@@ -21,4 +21,10 @@ export interface GameDefinition<T = SettingValues> {
    * instead of in the HFGS panel below the game.
    */
   settingsInGameTable?: boolean;
+  /**
+   * A hidden unlock (see src/unlocks.ts) the bot needs to play on its own.
+   * While it's off the bot still picks every bet and action, but waits for a
+   * click before each request to HF.
+   */
+  autoPlayUnlock?: string;
 }

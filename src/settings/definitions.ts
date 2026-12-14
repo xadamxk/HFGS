@@ -55,6 +55,11 @@ interface BaseDefinition<T, K extends keyof T & string> {
   enabledBy?: KeysOfType<T, boolean>;
   /** A checkbox setting that makes this one not apply while it's on (disabled then). */
   disabledBy?: KeysOfType<T, boolean>;
+  /**
+   * Only matters while the bot plays on its own. In click-per-action mode (see
+   * src/unlocks.ts) the setting is hidden and the bot uses this value instead.
+   */
+  clickModeValue?: SettingValue;
 }
 
 export interface CheckboxDefinition<T> extends BaseDefinition<

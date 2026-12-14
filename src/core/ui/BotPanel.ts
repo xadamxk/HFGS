@@ -133,6 +133,9 @@ export class BotPanel {
   private readonly status: HTMLSpanElement;
   private readonly startButton: HTMLButtonElement;
   private readonly stopButton: HTMLButtonElement;
+  /** Click-per-action mode: the bot's next request, sent when clicked. */
+  private readonly stepButton: HTMLButtonElement;
+  private onStep: (() => void) | null = null;
   private readonly confirmBox: HTMLSpanElement;
   private readonly statsBody: HTMLTableSectionElement;
   private readonly historyBody: HTMLTableSectionElement;
@@ -161,6 +164,16 @@ export class BotPanel {
       { type: "button", class: "button", hidden: true },
       "Stop after this round"
     );
+    this.stepButton = el(
+      "button",
+      { type: "button", class: "button hfgs-step", hidden: true },
+      ""
+    );
+    this.stepButton.addEventListener("click", () => {
+      const onClick = this.onStep;
+      this.hideStep();
+      onClick?.();
+    });
     this.confirmBox = el("span", { hidden: true });
     this.startButton.addEventListener("click", () => options.onStart());
     this.stopButton.addEventListener("click", () => options.onStop());
@@ -200,6 +213,7 @@ export class BotPanel {
             el("td", { class: "trow1", colspan: 2 }, [
               (this.controls = el("div", { class: "hfgs-controls" }, [
                 this.startButton,
+                this.stepButton,
                 this.stopButton,
                 this.confirmBox,
                 this.status,
@@ -345,6 +359,29 @@ export class BotPanel {
     this.stopButton.disabled = state === "stopping";
     this.stopButton.textContent =
       state === "stopping" ? "Stopping…" : "Stop after this round";
+    if (!running) this.hideStep();
+  }
+
+  /** The Start button's text, e.g. "Start Assisted Game" in click-per-action mode. */
+  setStartLabel(label: string): void {
+    this.startButton.textContent = label;
+  }
+
+  /**
+   * Click-per-action mode: show the bot's next request (e.g. "Hit") as a
+   * button; `onClick` runs once when it's clicked. The button takes the focus,
+   * so Enter or Space plays a whole hand from the keyboard.
+   */
+  showStep(label: string, onClick: () => void): void {
+    this.onStep = onClick;
+    this.stepButton.textContent = label;
+    this.stepButton.hidden = false;
+    this.stepButton.focus({ preventScroll: true });
+  }
+
+  hideStep(): void {
+    this.onStep = null;
+    this.stepButton.hidden = true;
   }
 
   /** Ask before starting, inside the panel (no blocking browser dialog). */

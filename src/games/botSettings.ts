@@ -75,11 +75,13 @@ export const BOT_DISPLAY_SETTINGS: SettingDefinition<BotSettings>[] = [
     type: "checkbox",
     id: "confirmStart",
     group: DISPLAY_GROUP,
+    // Each deal already waits for a click
+    clickModeValue: false,
     width: "third",
     label: "Confirm start",
     description: "Ask before the bot starts placing bets.",
     detail:
-      'For example "Play 10 hands at 2 βytes?". Off, Start bot starts betting straight away.',
+      'For example "Play 10 hands at 25 βytes?". Off, Start bot starts betting straight away.',
     default: true,
   },
   {
@@ -108,6 +110,8 @@ export const BOT_DISPLAY_SETTINGS: SettingDefinition<BotSettings>[] = [
     type: "number",
     id: "actionDelayMs",
     group: DISPLAY_GROUP,
+    // The user's clicks set the pace; requests still keep HF's minimum gap
+    clickModeValue: 2000,
     label: "Action delay",
     description: "Wait this long between requests to HF, at least 2 seconds.",
     detail:
