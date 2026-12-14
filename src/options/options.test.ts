@@ -60,12 +60,12 @@ describe("options page", () => {
 
   it("clamps and rounds number input to the setting's limits", async () => {
     const root = await render();
-    const delay = input(root, "blackjack-actionDelayMs");
+    const delay = input(root, "slots-actionDelayMs");
     delay.value = "2349";
     delay.dispatchEvent(new Event("change"));
     await flush();
     expect(delay.value).toBe("2300");
-    expect((await loadSettings()).games.blackjack.actionDelayMs).toBe(2300);
+    expect((await loadSettings()).games.slots.actionDelayMs).toBe(2300);
     delay.value = "50000";
     delay.dispatchEvent(new Event("change"));
     await flush();
@@ -136,6 +136,19 @@ describe("options page", () => {
     expect(
       root.querySelector<HTMLElement>('[data-section="experimental"]')!.hidden
     ).toBe(false);
+  });
+
+  it("hides blackjack's Confirm start and Action delay unless auto-play is unlocked", async () => {
+    let root = await render();
+    expect(root.querySelector("#blackjack-confirmStart")).toBeNull();
+    expect(root.querySelector("#blackjack-actionDelayMs")).toBeNull();
+    expect(root.querySelector("#blackjack-headless")).not.toBeNull();
+    // Slots always plays on its own
+    expect(root.querySelector("#slots-confirmStart")).not.toBeNull();
+    await saveUnlocks({ blackjackBot: true });
+    root = await render();
+    expect(root.querySelector("#blackjack-confirmStart")).not.toBeNull();
+    expect(root.querySelector("#blackjack-actionDelayMs")).not.toBeNull();
   });
 
   it("shows the Experimental card while an unlock is on", async () => {

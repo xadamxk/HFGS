@@ -50,6 +50,24 @@ describe("migrateStorage", () => {
     });
   });
 
+  it("turns blackjack auto-play off for everyone updating to 2.1.0", async () => {
+    await setItem(STORAGE_KEYS.schemaVersion, 2);
+    await setItem(STORAGE_KEYS.unlocks, { blackjackBot: true });
+    await setItem(STORAGE_KEYS.settings, {
+      games: { blackjack: { martingale: true, maxBet: 300 } },
+    });
+    expect(await migrateStorage()).toBe(3);
+    expect(await getItem(STORAGE_KEYS.unlocks)).toBeUndefined();
+    // Settings, martingale included, are kept
+    expect(await getItem(STORAGE_KEYS.settings)).toEqual({
+      games: { blackjack: { martingale: true, maxBet: 300 } },
+    });
+    // Switched on again afterwards, it stays on
+    await setItem(STORAGE_KEYS.unlocks, { blackjackBot: true });
+    await migrateStorage();
+    expect(await getItem(STORAGE_KEYS.unlocks)).toEqual({ blackjackBot: true });
+  });
+
   it("names history keys per game", () => {
     expect(STORAGE_KEYS.history("blackjack")).toBe("history:blackjack");
   });

@@ -750,7 +750,42 @@ describe("GameController click-per-action mode", () => {
     button("Hit")!.click();
     await run;
     expect(bot.played).toBe(1);
-    expect(button("Start bot")).toBeDefined();
+    expect(button("Start Assisted Game")).toBeDefined();
+    controller.dispose();
+  });
+
+  it("hides Confirm start and Action delay, starts without asking and keeps HF's 2s gap", async () => {
+    const settings = defaultSettings();
+    settings.games.blackjack.confirmStart = true;
+    settings.games.blackjack.actionDelayMs = 5000;
+    settings.games.blackjack.gamesPerSession = 1;
+    const client = new HfClient({
+      postKey: "key",
+      minIntervalMs: 0,
+      fetch: jest.fn(),
+    });
+    const controller = setup(settings, steppingBot(), {
+      game: blackjack as unknown as GameDefinition,
+      unlocks: { blackjackBot: false },
+      client,
+    });
+    expect(document.querySelector("#hfgs-blackjack-confirmStart")).toBeNull();
+    expect(document.querySelector("#hfgs-blackjack-actionDelayMs")).toBeNull();
+    expect(document.querySelector("#hfgs-blackjack-headless")).not.toBeNull();
+    await controller.init();
+    controller.start();
+    await flush();
+    // No "Play…?" question: the deal button is the first thing to click
+    expect(button("Start")).toBeUndefined();
+    expect(button("Deal 2 βytes")).toBeDefined();
+    expect(client.minIntervalMs).toBe(2000);
+    expect(
+      [...document.querySelectorAll("button")].some(
+        (b) => b.textContent === "Start Assisted Game"
+      )
+    ).toBe(true);
+    button("Stop after this round")!.click();
+    await flush();
     controller.dispose();
   });
 
@@ -794,6 +829,7 @@ describe("GameController click-per-action mode", () => {
       return original(context);
     };
     const controller = blackjackController(bot, { blackjackBot: true });
+    expect(button("Start bot")).toBeDefined();
     await controller.init();
     await controller.start();
     expect(martingale).toBe(true);

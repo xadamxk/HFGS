@@ -29,6 +29,7 @@ import {
   UNLOCK_LABELS,
   UnlockId,
   Unlocks,
+  visibleSettings,
 } from "../unlocks";
 
 /**
@@ -66,7 +67,7 @@ export async function renderOptions(root: HTMLElement): Promise<void> {
   const gameForm = (game: (typeof GAMES)[number]) => {
     const form = settingsForm(
       game.id,
-      game.settings,
+      visibleSettings(game, unlocks),
       settings.games[game.id],
       (change) =>
         persist({

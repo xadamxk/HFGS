@@ -11,6 +11,7 @@
 
 import { getItem, setItem, STORAGE_KEYS } from "./core/storage";
 import { GameDefinition } from "./games/types";
+import { SettingDefinition, SettingValues } from "./settings/definitions";
 
 export interface Unlocks {
   /** Blackjack plays hands on its own, without a click for each request. */
@@ -75,4 +76,41 @@ function isOn(unlock: string | undefined, unlocks: Unlocks): boolean {
  */
 export function autoPlays(game: GameDefinition, unlocks: Unlocks): boolean {
   return isOn(game.autoPlayUnlock, unlocks);
+}
+
+/**
+ * The game's settings to show: in click-per-action mode, those that only
+ * matter while the bot plays on its own (Confirm start, Action delay) are left
+ * out.
+ */
+export function visibleSettings(
+  game: GameDefinition,
+  unlocks: Unlocks
+): SettingDefinition<SettingValues>[] {
+  if (autoPlays(game, unlocks)) return game.settings;
+  return game.settings.filter(
+    (definition) => definition.clickModeValue === undefined
+  );
+}
+
+/**
+ * The values the bot plays with: in click-per-action mode, the hidden
+ * settings take their click-mode value (no confirm, HF's minimum delay).
+ */
+export function playValues(
+  game: GameDefinition,
+  values: SettingValues,
+  unlocks: Unlocks
+): SettingValues {
+  if (autoPlays(game, unlocks)) return values;
+  const fixed = game.settings.filter(
+    (definition) => definition.clickModeValue !== undefined
+  );
+  if (!fixed.length) return values;
+  return {
+    ...values,
+    ...Object.fromEntries(
+      fixed.map((definition) => [definition.id, definition.clickModeValue!])
+    ),
+  };
 }

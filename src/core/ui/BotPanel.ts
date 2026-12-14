@@ -362,6 +362,11 @@ export class BotPanel {
     if (!running) this.hideStep();
   }
 
+  /** The Start button's text, e.g. "Start Assisted Game" in click-per-action mode. */
+  setStartLabel(label: string): void {
+    this.startButton.textContent = label;
+  }
+
   /**
    * Click-per-action mode: show the bot's next request (e.g. "Hit") as a
    * button; `onClick` runs once when it's clicked. The button takes the focus,

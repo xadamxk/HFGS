@@ -50,7 +50,14 @@ import { STORAGE_KEYS } from "./storage";
 import { BESIDE_CSS, mountBeside } from "./ui/beside";
 import { BotPanel } from "./ui/BotPanel";
 import { collapseToggle } from "./ui/collapse";
-import { autoPlays, DEFAULT_UNLOCKS, Unlocks, watchUnlocks } from "../unlocks";
+import {
+  autoPlays,
+  DEFAULT_UNLOCKS,
+  playValues,
+  Unlocks,
+  visibleSettings,
+  watchUnlocks,
+} from "../unlocks";
 
 export interface GameControllerOptions {
   game: GameDefinition;
@@ -143,7 +150,7 @@ export class GameController {
       options.client ??
       new HfClient({
         postKey: options.page.postKey,
-        minIntervalMs: botOf(this.gameSettings).actionDelayMs,
+        minIntervalMs: botOf(this.playSettings).actionDelayMs,
       });
     this.panel = new BotPanel({
       gameName: options.game.name,
@@ -157,6 +164,7 @@ export class GameController {
         options.openSettings ??
         (() => chrome.runtime.sendMessage({ type: "hfgs:open-options" })),
     });
+    this.updateStartLabel();
     if (options.bot?.createHistoryView) {
       this.historyView = options.bot.createHistoryView();
       if (this.historyView.css)
@@ -197,7 +205,7 @@ export class GameController {
     const { game } = this.options;
     this.gameForm = settingsForm(
       `hfgs-${game.id}`,
-      game.settings,
+      visibleSettings(game, this.unlocks),
       this.gameSettings,
       (change) =>
         this.persist({
@@ -305,7 +313,7 @@ export class GameController {
     this.renderHistoryView();
     if (botOf(this.gameSettings).muteSounds !== this.mutedSent)
       this.applyMuted();
-    this.client.minIntervalMs = botOf(this.gameSettings).actionDelayMs;
+    this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
     this.setAssistantVisible?.(this.gameSettings.showAssistant !== false);
     this.updateLimitsNote();
     try {
@@ -323,6 +331,23 @@ export class GameController {
 
   private get gameSettings(): SettingValues {
     return this.settings.games[this.options.game.id];
+  }
+
+  /** "Start bot" when the bot plays on its own, "Start Assisted Game" when each request waits for a click. */
+  private updateStartLabel(): void {
+    this.panel.setStartLabel(
+      autoPlays(this.options.game, this.unlocks)
+        ? "Start bot"
+        : "Start Assisted Game"
+    );
+  }
+
+  /**
+   * The settings the bot plays with: in click-per-action mode Confirm start is
+   * off and Action delay is HF's minimum (both hidden then).
+   */
+  private get playSettings(): SettingValues {
+    return playValues(this.options.game, this.gameSettings, this.unlocks);
   }
 
   /** Load history into the panel and follow settings and history changes. */
@@ -344,7 +369,7 @@ export class GameController {
     });
     this.stopWatching = watchSettings((settings) => {
       this.settings = settings;
-      this.client.minIntervalMs = botOf(this.gameSettings).actionDelayMs;
+      this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
       this.setAssistantVisible?.(this.gameSettings.showAssistant !== false);
       this.renderHistoryView();
       if (botOf(this.gameSettings).muteSounds !== this.mutedSent)
@@ -355,6 +380,8 @@ export class GameController {
     // Applies from the next run
     this.stopWatchingUnlocks = watchUnlocks((unlocks) => {
       this.unlocks = unlocks;
+      this.updateStartLabel();
+      this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
     });
     chrome.storage.onChanged.addListener(this.onStorageChanged);
   }
@@ -457,15 +484,17 @@ export class GameController {
       );
       return;
     }
-    if (botOf(this.gameSettings).confirmStart) {
+    if (botOf(this.playSettings).confirmStart) {
       const ok = await this.panel.confirm(bot.summarize(this.gameSettings));
       if (!ok) return;
     }
 
+    // Click-per-action mode always uses HF's minimum gap
+    this.client.minIntervalMs = botOf(this.playSettings).actionDelayMs;
     const engine = bot.createEngine({
       client: this.client,
       page: this.options.page,
-      gameSettings: () => this.gameSettings,
+      gameSettings: () => this.playSettings,
       // Without the auto-play unlock, each request waits for a click
       step: autoPlays(game, this.unlocks)
         ? undefined
