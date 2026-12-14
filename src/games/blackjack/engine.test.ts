@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { HfClient } from "../../core/HfClient";
 import { PageState } from "../../core/pageBridge";
+import { StepCancelled } from "../../core/Runner";
 import { defaultSettings } from "../../settings";
 import { PageDisplay } from "../engine";
 import { BlackjackSettings } from "./definition";
@@ -63,6 +64,7 @@ function engineWith(
     settings?: Partial<BlackjackSettings>;
     page?: Partial<PageState>;
     display?: PageDisplay | null;
+    step?: (label: string, startsRound: boolean) => Promise<void>;
   } = {}
 ) {
   const { client, requests, remaining } = scriptedClient(script);
@@ -82,6 +84,7 @@ function engineWith(
     gameSettings: () => current as unknown as Record<string, number | boolean>,
     status,
     display: () => options.display ?? null,
+    step: options.step,
   });
   return {
     engine,
@@ -121,6 +124,45 @@ const hand = (action: string, cards: string[]) => ({
 });
 
 describe("blackjack engine", () => {
+  it("click-per-action mode: waits for a click before the deal and each action, labeled with the bot's pick", async () => {
+    const steps: string[] = [];
+    const { engine, requests } = engineWith(
+      [
+        { action: "deal", response: fixture("013-deal.json").response },
+        { action: "split", response: fixture("014-split.json").response },
+        { action: "hit", response: fixture("015-hit.json").response },
+        { action: "stand", response: fixture("017-stand.json").response },
+      ],
+      {
+        step: async (label, startsRound) => {
+          // Each click comes before its request
+          steps.push(
+            `${label}${startsRound ? " (first)" : ""}@${requests.length}`
+          );
+        },
+      }
+    );
+    await engine.playRound({ stopRequested: false });
+    expect(steps).toEqual([
+      "Deal 2 βytes (first)@0",
+      "Split@1",
+      "Hit@2",
+      "Stand@3",
+    ]);
+  });
+
+  it("click-per-action mode: a Stop before the deal sends nothing", async () => {
+    const { engine, requests } = engineWith([], {
+      step: async () => {
+        throw new StepCancelled();
+      },
+    });
+    await expect(
+      engine.playRound({ stopRequested: false })
+    ).rejects.toBeInstanceOf(StepCancelled);
+    expect(requests).toEqual([]);
+  });
+
   it("replays the captured split hand: A,A vs 4 → split, hit A,4, stand on soft 18", async () => {
     const deal = fixture("013-deal.json");
     const split = fixture("014-split.json");

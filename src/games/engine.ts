@@ -62,6 +62,15 @@ export interface EngineContext {
   display?: () => PageDisplay | null;
   /** Tell the assistant about every answer HF sends (after it's drawn, if drawn). */
   observe?: (action: string, response: unknown) => void;
+  /**
+   * Click-per-action mode (the game's auto-play unlock is off): resolves once
+   * the user clicks the button showing `label` (e.g. "Deal 2 βytes", "Hit"),
+   * so each request to HF waits for a click. `startsRound` marks a round's
+   * first request: Stop while it waits throws StepCancelled. Later requests in
+   * a round can't be cancelled, so a hand is never left half-played. Absent
+   * when the bot plays on its own.
+   */
+  step?: (label: string, startsRound: boolean) => Promise<void>;
 }
 
 export type EngineFactory = (context: EngineContext) => GameEngine;

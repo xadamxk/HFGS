@@ -20,6 +20,8 @@ export const STORAGE_KEYS = {
   /** Whether a section of a game page is collapsed (settings, totals…). */
   collapsed: (gameId: string, section: string) =>
     `ui:collapsed:${gameId}:${section}`,
+  /** Hidden unlocks switched on from the settings page (see src/unlocks.ts). */
+  unlocks: "unlocks",
 } as const;
 
 export const STORAGE_SCHEMA_VERSION = 2;

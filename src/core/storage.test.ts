@@ -34,7 +34,7 @@ describe("migrateStorage", () => {
       games: { blackjack: { baseBet: 5, stopLoss: 10 } },
       hackgame: { statusCard: true },
     });
-    expect(await migrateStorage()).toBe(2);
+    expect(await migrateStorage()).toBe(STORAGE_SCHEMA_VERSION);
     expect(await getItem(STORAGE_KEYS.settings)).toEqual({
       games: {
         // A game's own value wins over the old shared one

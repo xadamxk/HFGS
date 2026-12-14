@@ -53,6 +53,14 @@ h1 {
   font-size: 20px;
 }
 
+/* 7 quick clicks on the version show the Experimental card */
+.version {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  user-select: none;
+}
+
 h2 {
   margin: 0 0 8px;
   font-size: 15px;

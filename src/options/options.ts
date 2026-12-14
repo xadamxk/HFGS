@@ -23,6 +23,13 @@ import {
   saveSettings,
   watchSettings,
 } from "../settings";
+import {
+  loadUnlocks,
+  saveUnlocks,
+  UNLOCK_LABELS,
+  UnlockId,
+  Unlocks,
+} from "../unlocks";
 
 /**
  * The settings page: a section per game (each with its own bot settings) and
@@ -32,6 +39,7 @@ import {
  */
 export async function renderOptions(root: HTMLElement): Promise<void> {
   let settings = await loadSettings();
+  const unlocks = await loadUnlocks();
   const status = el("p", { class: "status", role: "status" });
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -157,6 +165,21 @@ export async function renderOptions(root: HTMLElement): Promise<void> {
     }
   });
 
+  // Hidden unlocks: shown after clicking the version 7 times, or while one is on
+  const experimental = experimentalSection(unlocks, async (next) => {
+    try {
+      await saveUnlocks(next);
+      experimentalShown = true;
+      await renderOptions(root);
+      showStatus("Saved.");
+    } catch (error) {
+      showStatus(`Couldn't save: ${(error as Error)?.message}`, true);
+    }
+  });
+  experimental.hidden = !(
+    experimentalShown || Object.values(unlocks).some(Boolean)
+  );
+
   // One tab per game: its settings, then its history
   const tabs = [
     ...GAMES.map((game, i) => ({
@@ -175,8 +198,13 @@ export async function renderOptions(root: HTMLElement): Promise<void> {
     el("header", null, [
       el("span", { class: "logo", "aria-hidden": "true" }),
       el("h1", null, "HF Gaming Suite"),
+      versionLabel(() => {
+        experimentalShown = !experimentalShown;
+        experimental.hidden = !experimentalShown;
+      }),
     ]),
     gameTabs(tabs),
+    experimental,
     el("div", { class: "actions page-actions" }, [reset, exportAll]),
     el(
       "p",
@@ -185,6 +213,74 @@ export async function renderOptions(root: HTMLElement): Promise<void> {
     ),
     status
   );
+}
+
+/** Clicks on the version number that reveal the Experimental card. */
+export const REVEAL_CLICKS = 7;
+/** The clicks must come within this long of each other. */
+const REVEAL_GAP_MS = 1500;
+
+/** Whether the Experimental card was revealed on this page (kept across re-renders). */
+let experimentalShown = false;
+
+/** The version number in the header; REVEAL_CLICKS quick clicks call `onReveal`. */
+function versionLabel(onReveal: () => void): HTMLElement {
+  const version = chrome.runtime.getManifest?.().version;
+  const label = el("span", { class: "version" }, version ? `v${version}` : "");
+  let clicks = 0;
+  let last = 0;
+  label.addEventListener("click", () => {
+    const now = Date.now();
+    clicks = now - last > REVEAL_GAP_MS ? 1 : clicks + 1;
+    last = now;
+    if (clicks < REVEAL_CLICKS) return;
+    clicks = 0;
+    onReveal();
+  });
+  return label;
+}
+
+/** The hidden Experimental card: one checkbox per unlock. */
+function experimentalSection(
+  unlocks: Unlocks,
+  save: (next: Unlocks) => void
+): HTMLElement {
+  const rows = (Object.keys(UNLOCK_LABELS) as UnlockId[]).map((id) => {
+    const { label, description } = UNLOCK_LABELS[id];
+    const input = el("input", {
+      type: "checkbox",
+      id: `unlock-${id}`,
+      checked: unlocks[id],
+      "aria-describedby": `unlock-${id}-description`,
+    });
+    input.addEventListener("change", () =>
+      save({ ...unlocks, [id]: input.checked })
+    );
+    return el("div", { class: "row checkbox" }, [
+      input,
+      el("div", null, [
+        el("div", { class: "label-line" }, [
+          el("label", { for: `unlock-${id}` }, label),
+        ]),
+        el(
+          "p",
+          { class: "description", id: `unlock-${id}-description` },
+          description
+        ),
+      ]),
+    ]);
+  });
+  return el("section", { class: "cards", "data-section": "experimental" }, [
+    el("div", { class: "card" }, [
+      el("h2", null, "Experimental"),
+      el(
+        "p",
+        { class: "description intro" },
+        "Open game pages pick these up from the next time you start the bot."
+      ),
+      ...rows,
+    ]),
+  ]);
 }
 
 let onHashChange: (() => void) | null = null;

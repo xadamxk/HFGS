@@ -417,6 +417,7 @@ describe("GameController martingale section", () => {
       game: blackjack as unknown as GameDefinition,
       bot,
       settings,
+      unlocks: { blackjackBot: true },
       page,
       client: new HfClient({
         postKey: "key",
@@ -693,5 +694,122 @@ describe("GameController settings in HF's game table", () => {
         (td) => td.querySelector("strong")?.textContent
       )
     ).toContain("Settings");
+  });
+});
+
+describe("GameController click-per-action mode", () => {
+  /** A blackjack bot that asks for a click before its deal and its one action. */
+  function steppingBot(): GameBot & { played: number } {
+    const bot = {
+      played: 0,
+      summarize: () => "Play?",
+      createEngine: ({ step }: Parameters<GameBot["createEngine"]>[0]) => ({
+        playRound: async () => {
+          await step?.("Deal 2 βytes", true);
+          await step?.("Hit", false);
+          bot.played++;
+          return { outcome: "WIN", wagered: 2, returned: 4 };
+        },
+      }),
+    };
+    return bot;
+  }
+
+  function blackjackController(
+    bot: GameBot,
+    unlocks = { blackjackBot: false }
+  ) {
+    const settings = defaultSettings();
+    settings.games.blackjack.confirmStart = false;
+    settings.games.blackjack.gamesPerSession = 1;
+    settings.games.blackjack.martingale = true;
+    return setup(settings, bot, {
+      game: blackjack as unknown as GameDefinition,
+      unlocks,
+    });
+  }
+
+  it("waits for a click before each request, martingale included", async () => {
+    const bot = steppingBot();
+    let martingale: unknown;
+    const original = bot.createEngine;
+    bot.createEngine = (context) => {
+      martingale = context.gameSettings().martingale;
+      return original(context);
+    };
+    const controller = blackjackController(bot);
+    await controller.init();
+    const run = controller.start();
+    await flush();
+    expect(martingale).toBe(true);
+    expect(bot.played).toBe(0);
+    button("Deal 2 βytes")!.click();
+    await flush();
+    expect(button("Deal 2 βytes")).toBeUndefined();
+    expect(bot.played).toBe(0);
+    button("Hit")!.click();
+    await run;
+    expect(bot.played).toBe(1);
+    expect(button("Start bot")).toBeDefined();
+    controller.dispose();
+  });
+
+  it("stops right away when Stop is pressed before a hand is dealt", async () => {
+    const bot = steppingBot();
+    const controller = blackjackController(bot);
+    await controller.init();
+    const run = controller.start();
+    await flush();
+    button("Stop after this round")!.click();
+    await run;
+    expect(bot.played).toBe(0);
+    expect(button("Deal 2 βytes")).toBeUndefined();
+    expect(text(".hfgs-status")).toBe("Stopped.");
+    controller.dispose();
+  });
+
+  it("finishes the hand when Stop is pressed mid-hand", async () => {
+    const bot = steppingBot();
+    const controller = blackjackController(bot);
+    await controller.init();
+    const run = controller.start();
+    await flush();
+    button("Deal 2 βytes")!.click();
+    await flush();
+    button("Stop after this round")!.click();
+    expect(text(".hfgs-status")).toMatch(/Finish this hand/);
+    button("Hit")!.click();
+    await run;
+    expect(bot.played).toBe(1);
+    controller.dispose();
+  });
+
+  it("plays on its own when unlocked", async () => {
+    const bot = steppingBot();
+    let martingale: unknown;
+    const original = bot.createEngine;
+    bot.createEngine = (context) => {
+      martingale = context.gameSettings().martingale;
+      expect(context.step).toBeUndefined();
+      return original(context);
+    };
+    const controller = blackjackController(bot, { blackjackBot: true });
+    await controller.init();
+    await controller.start();
+    expect(martingale).toBe(true);
+    expect(bot.played).toBe(1);
+    controller.dispose();
+  });
+
+  it("never asks for clicks in games without an auto-play unlock", async () => {
+    const bot = steppingBot();
+    const settings = defaultSettings();
+    settings.games.slots.confirmStart = false;
+    settings.games.slots.gamesPerSession = 1;
+    const controller = setup(settings, bot);
+    await controller.init();
+    await controller.start();
+    expect(bot.played).toBe(1);
+    controller.dispose();
   });
 });

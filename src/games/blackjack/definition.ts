@@ -25,6 +25,8 @@ export const blackjack: GameDefinition<BlackjackSettings> = {
   describeResult: describeBlackjack,
   // Between HF's "βytes Blackjack" header and "Risk your βytes…" row
   settingsInGameTable: true,
+  // Without the hidden unlock, each deal and action waits for a click
+  autoPlayUnlock: "blackjackBot",
   settings: [
     {
       type: "checkbox",

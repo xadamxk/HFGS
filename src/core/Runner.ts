@@ -27,6 +27,18 @@ export interface PlayedRound extends RoundResult {
   continues?: boolean;
 }
 
+/**
+ * Thrown by an engine when the user stopped while the next round was waiting
+ * for its first click (see EngineContext.step): nothing was sent, so the run
+ * ends as stopped by the user.
+ */
+export class StepCancelled extends Error {
+  constructor() {
+    super("Stopped");
+    this.name = "StepCancelled";
+  }
+}
+
 export interface GameEngine {
   /** Play one full round (a hand, a spin) and report what happened. */
   playRound(signal: { stopRequested: boolean }): Promise<PlayedRound>;
@@ -135,11 +147,14 @@ export class Runner {
     try {
       reason = await this.loop(limits);
     } catch (error) {
-      reason = {
-        kind: "error",
-        message: (error as Error)?.message || String(error),
-        errorKind: error instanceof HfError ? error.kind : undefined,
-      };
+      reason =
+        error instanceof StepCancelled
+          ? { kind: "user" }
+          : {
+              kind: "error",
+              message: (error as Error)?.message || String(error),
+              errorKind: error instanceof HfError ? error.kind : undefined,
+            };
     }
     this.setState("idle");
     this.events.onStop?.(reason, this.session);

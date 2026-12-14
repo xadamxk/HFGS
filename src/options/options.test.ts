@@ -1,6 +1,7 @@
 import { GAMES } from "../games/registry";
 import { loadSettings, saveSettings } from "../settings";
-import { renderOptions } from "./options";
+import { saveUnlocks } from "../unlocks";
+import { REVEAL_CLICKS, renderOptions } from "./options";
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -107,6 +108,43 @@ describe("options page", () => {
     expect(stopLoss.querySelector(".info")?.getAttribute("title")).toMatch(
       /checked after each round/
     );
+  });
+
+  it(`hides the Experimental card until the version is clicked ${REVEAL_CLICKS} times`, async () => {
+    let root = await render();
+    // Martingale is there either way: only auto-play is behind the unlock
+    expect(root.querySelector("#blackjack-martingale")).not.toBeNull();
+    const card = root.querySelector<HTMLElement>(
+      '[data-section="experimental"]'
+    )!;
+    expect(card.hidden).toBe(true);
+    const version = root.querySelector<HTMLElement>(".version")!;
+    for (let i = 1; i < REVEAL_CLICKS; i++) version.click();
+    expect(card.hidden).toBe(true);
+    version.click();
+    expect(card.hidden).toBe(false);
+
+    // Unlocking saves it; the card stays open
+    const unlock = input(root, "unlock-blackjackBot");
+    unlock.checked = true;
+    unlock.dispatchEvent(new Event("change"));
+    for (let i = 0; i < 5; i++) await flush();
+    expect((await chrome.storage.local.get("unlocks")).unlocks).toEqual({
+      blackjackBot: true,
+    });
+    root = document.querySelector("main")!;
+    expect(
+      root.querySelector<HTMLElement>('[data-section="experimental"]')!.hidden
+    ).toBe(false);
+  });
+
+  it("shows the Experimental card while an unlock is on", async () => {
+    await saveUnlocks({ blackjackBot: true });
+    const root = await render();
+    expect(
+      root.querySelector<HTMLElement>('[data-section="experimental"]')!.hidden
+    ).toBe(false);
+    expect(input(root, "unlock-blackjackBot").checked).toBe(true);
   });
 
   it("nests martingale's settings under it, hidden while it's off", async () => {
