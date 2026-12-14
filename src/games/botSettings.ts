@@ -81,7 +81,7 @@ export const BOT_DISPLAY_SETTINGS: SettingDefinition<BotSettings>[] = [
     label: "Confirm start",
     description: "Ask before the bot starts placing bets.",
     detail:
-      'For example "Play 10 hands at 2 βytes?". Off, Start bot starts betting straight away.',
+      'For example "Play 10 hands at 25 βytes?". Off, Start bot starts betting straight away.',
     default: true,
   },
   {

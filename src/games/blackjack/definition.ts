@@ -12,9 +12,9 @@ export interface BlackjackSettings extends BotSettings {
   showAssistant: boolean;
 }
 
-/** HF's table limits (#balanceCounterMin / #balanceCounterMax), checked 2026-11-05. */
-export const BLACKJACK_MIN_BET = 2;
-export const BLACKJACK_MAX_BET = 1000;
+/** HF's table limits (#balanceCounterMin / #balanceCounterMax), raised to 25–5000 on 2026-12-13. */
+export const BLACKJACK_MIN_BET = 25;
+export const BLACKJACK_MAX_BET = 5000;
 
 export const blackjack: GameDefinition<BlackjackSettings> = {
   id: "blackjack",

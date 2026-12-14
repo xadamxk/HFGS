@@ -705,7 +705,7 @@ describe("GameController click-per-action mode", () => {
       summarize: () => "Play?",
       createEngine: ({ step }: Parameters<GameBot["createEngine"]>[0]) => ({
         playRound: async () => {
-          await step?.("Deal 2 βytes", true);
+          await step?.("Deal 25 βytes", true);
           await step?.("Hit", false);
           bot.played++;
           return { outcome: "WIN", wagered: 2, returned: 4 };
@@ -743,9 +743,9 @@ describe("GameController click-per-action mode", () => {
     await flush();
     expect(martingale).toBe(true);
     expect(bot.played).toBe(0);
-    button("Deal 2 βytes")!.click();
+    button("Deal 25 βytes")!.click();
     await flush();
-    expect(button("Deal 2 βytes")).toBeUndefined();
+    expect(button("Deal 25 βytes")).toBeUndefined();
     expect(bot.played).toBe(0);
     button("Hit")!.click();
     await run;
@@ -777,7 +777,7 @@ describe("GameController click-per-action mode", () => {
     await flush();
     // No "Play…?" question: the deal button is the first thing to click
     expect(button("Start")).toBeUndefined();
-    expect(button("Deal 2 βytes")).toBeDefined();
+    expect(button("Deal 25 βytes")).toBeDefined();
     expect(client.minIntervalMs).toBe(2000);
     expect(
       [...document.querySelectorAll("button")].some(
@@ -798,7 +798,7 @@ describe("GameController click-per-action mode", () => {
     button("Stop after this round")!.click();
     await run;
     expect(bot.played).toBe(0);
-    expect(button("Deal 2 βytes")).toBeUndefined();
+    expect(button("Deal 25 βytes")).toBeUndefined();
     expect(text(".hfgs-status")).toBe("Stopped.");
     controller.dispose();
   });
@@ -809,7 +809,7 @@ describe("GameController click-per-action mode", () => {
     await controller.init();
     const run = controller.start();
     await flush();
-    button("Deal 2 βytes")!.click();
+    button("Deal 25 βytes")!.click();
     await flush();
     button("Stop after this round")!.click();
     expect(text(".hfgs-status")).toMatch(/Finish this hand/);

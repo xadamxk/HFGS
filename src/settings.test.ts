@@ -40,9 +40,17 @@ describe("normalizeSettings", () => {
     expect(settings.games.blackjack.actionDelayMs).toBe(2000);
     expect(settings.games.slots.actionDelayMs).toBe(2000);
     expect(gameSettings<BlackjackSettings>(settings, "blackjack").baseBet).toBe(
-      2
+      25
     );
     expect(settings.games.slots.bet).toBe(1);
+  });
+
+  it("raises a saved blackjack bet under HF's 25 βyte minimum to it", () => {
+    const settings = normalizeSettings({
+      games: { blackjack: { baseBet: 2, maxBet: 10 } },
+    });
+    expect(settings.games.blackjack.baseBet).toBe(25);
+    expect(settings.games.blackjack.maxBet).toBe(25);
   });
 
   it("keeps valid values and replaces invalid ones", () => {
@@ -50,7 +58,7 @@ describe("normalizeSettings", () => {
       global: { confirmStart: false, actionDelayMs: "abc", stopLoss: 250.4 },
       games: {
         blackjack: {
-          baseBet: 5000,
+          baseBet: 9000,
           martingale: "yes",
           maxBet: 700,
         },
@@ -63,7 +71,8 @@ describe("normalizeSettings", () => {
       expect(settings.games[id].actionDelayMs).toBe(2000);
       expect(settings.games[id].stopLoss).toBe(250);
     }
-    expect(settings.games.blackjack.baseBet).toBe(1000);
+    // Over HF's table maximum: clamped to it
+    expect(settings.games.blackjack.baseBet).toBe(5000);
     expect(settings.games.blackjack.martingale).toBe(false);
     expect(settings.games.blackjack.maxBet).toBe(700);
     expect(settings.games).not.toHaveProperty("retired");
